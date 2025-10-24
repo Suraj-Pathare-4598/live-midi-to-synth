@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Live Harmonica Synth & Tuner</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+  
+  <style>
+    :root{
+      --bg:#1a1a1a;
+      --panel:#2c2c2c;
+      --panel-2:#222222;
+      --text:#f0f0f0;
+      --muted:#9e9e9e;
+      --accent:#ffa726;
+      --blow-color: #4fc3f7; /* Light Blue */
+      --draw-color: #ff8a65; /* Orange */
+      --bend-color: #fdd835; /* Yellow */
+      --card-shadow: 0 8px 30px rgba(0,0,0,0.5);
+      --radius:12px;
+      --success: #43a047;
+      --danger: #e53935;
+    }
+
+    *{box-sizing:border-box}
+    html,body{
+      height:100%;
+      margin:0;
+      background: var(--bg);
+      color:var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+      font-size:15px;
+    }
+    
+    #ad-banner-placeholder {
+      width: min(320px, 100%);
+      height: 50px;
+      background: #333;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 15px auto 0;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .btn-purchase {
+      background: var(--success);
+      color: white;
+    }
+    .btn-purchase:hover {
+      background: #66bb6a;
+    }
+    .btn-danger {
+      background: var(--danger);
+      color: white;
+    }
+    .btn-danger:hover {
+      background: #ef5350;
+    }
+
+
+    /* --- Existing Styles (Unchanged) --- */
+    .app-header{ text-align:center; padding:22px 16px 6px; }
+    .app-header h1{ margin:0; font-size:26px; }
+    .tagline{ margin-top:6px; color:var(--muted); font-size:13px; }
+
+    .container{
+      width:min(1100px, 94vw);
+      margin: 12px auto 48px;
+      display:grid;
+      gap:16px;
+      /* Prevent content from being hidden by ads */
+      padding-bottom: 80px;
+    }
+
+    .panel{
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      border-radius:var(--radius);
+      padding:18px;
+      box-shadow: var(--card-shadow);
+      border:1px solid rgba(255,255,255,0.08);
+    }
+
+    .controls-row{ display:flex; gap:15px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+    
+    .btn, select.btn {
+      background:#424242; color:var(--text); border:1px solid rgba(255,255,255,0.1);
+      padding:9px 12px; border-radius:10px; cursor:pointer; font-weight:600;
+      transition: background-color 0.2s;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+      background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23f0f0f0%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-13%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2013l128%20128c3.6%203.6%207.8%205.4%2013%205.4s9.4-1.8%2013-5.4l128-128c3.6-3.6%205.4-7.8%205.4-13%200-5-1.8-9.4-5.4-13z%22%2F%3E%3C%2Fsvg%3E');
+      background-repeat: no-repeat, repeat;
+      background-position: right .7em top 50%, 0 0;
+      background-size: .65em auto, 100%;
+      padding-right: 2.2em;
+    }
+    .btn:hover, select.btn:hover { background: #555; }
+    .btn[disabled]{ opacity:.45; cursor:default; }
+
+    .switch-control { display: flex; align-items: center; gap: 8px; cursor:pointer; user-select:none; }
+    .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background-color: #555; transition: .2s; border-radius: 24px; }
+    .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .2s; border-radius: 50%; }
+    input:checked + .slider { background-color: var(--accent); }
+    input:checked + .slider:before { transform: translateX(20px); }
+
+    .analysis-row{ margin-top:12px; display:flex; gap:18px; color:var(--muted); font-size:14px; }
+
+    /* Tuner Meter */
+    .tuner{ padding: 10px 0; }
+    .tuner-meter {
+      height: 20px;
+      width: 100%;
+      background: linear-gradient(to right, #e53935, #fdd835, #43a047, #fdd835, #e53935);
+      border-radius: 10px;
+      position: relative;
+      border: 1px solid #111;
+      overflow: hidden;
+    }
+    .tuner-needle {
+      width: 3px;
+      height: 100%;
+      background: white;
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%); /* JS will set this */
+      transition: transform 0.1s linear;
+      box-shadow: 0 0 5px 2px rgba(0,0,0,0.5);
+    }
+    #tuner-cents { font-weight: bold; color: var(--text); }
+
+
+    /* Harmonica Display */
+    #harmonica-container { padding: 15px; background: #1e1e1e; border-radius: 8px; margin-top: 15px; overflow-x: auto; }
+    #harmonica-display { display: grid; grid-template-rows: repeat(5, auto); gap: 4px; min-width: 600px; }
+    .harmonica-row { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+    .harmonica-cell {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 35px; border-radius: 4px; font-weight: bold; font-size: 14px;
+      color: var(--muted); background: #333; transition: all 0.1s ease-in-out;
+    }
+    .harmonica-cell.hole-number { background: #111; color: white; height: 40px; font-size: 18px; border-radius: 6px; }
+    .harmonica-cell.note.active {
+      transform: scale(1.05); color: #111; box-shadow: 0 0 15px 3px var(--active-color, var(--accent));
+    }
+    .harmonica-cell.blow.active { --active-color: var(--blow-color); background: var(--blow-color); }
+    .harmonica-cell.draw.active { --active-color: var(--draw-color); background: var(--draw-color); }
+    .harmonica-cell.blow-bend.active { --active-color: var(--bend-color); background: var(--bend-color); }
+    .harmonica-cell.draw-bend.active { --active-color: var(--bend-color); background: var(--bend-color); }
+
+    /* Keyboard */
+    .keyboard{ display:flex; gap:2px; padding:12px; border-radius:10px; background:#222; overflow:auto; margin-top: 15px; }
+    .key{
+      min-width:42px; height:160px; background:#e0e0e0; border-radius:8px; color:#333;
+      border-bottom: 5px solid #bdbdbd; display:flex; align-items:flex-end; justify-content:center;
+      padding-bottom:6px; font-size:12px; user-select: none;
+    }
+    .key.black{
+      min-width:30px; height:105px; background:#424242; color:var(--text);
+      margin:0 -16px; z-index:3; border-bottom: 5px solid #212121;
+    }
+    .key.active{ background: var(--accent); color: white; border-bottom-color: #ef6c00; }
+
+    /* Status Message */
+    #status-message {
+      position: fixed;
+      bottom: -100px; /* Start off-screen */
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: var(--danger);
+      color: white;
+      padding: 14px 22px;
+      border-radius: var(--radius);
+      box-shadow: var(--card-shadow);
+      transition: bottom 0.4s ease-in-out;
+      z-index: 1000;
+      text-align: center;
+      font-weight: 500;
+      width: min(400px, 90vw);
+    }
+    #status-message.success {
+      background-color: var(--success);
+    }
+    #status-message.show {
+      bottom: 20px;
+    }
+
+    /* Responsive Design */
+    @media (max-width: 768px) {
+      body {
+        font-size: 14px;
+        -webkit-text-size-adjust: 100%; /* Prevent font scaling on iOS */
+      }
+      .app-header h1 {
+        font-size: 22px;
+      }
+      .app-header {
+        padding: 16px 12px 6px;
+      }
+      .container {
+        width: 100%;
+        margin: 0;
+        padding: 12px;
+        gap: 12px;
+        padding-bottom: 80px; /* Ensure space for ads */
+      }
+      .panel {
+        padding: 16px;
+      }
+      .btn, select.btn {
+        padding: 10px 14px; /* Slightly larger touch targets */
+        font-size: 14px;
+      }
+      #harmonica-display {
+        min-width: 550px; /* Adjust min-width for tablets */
+      }
+      .harmonica-cell {
+        font-size: 13px;
+      }
+      .key {
+        min-width: 38px;
+        height: 140px;
+      }
+      .key.black {
+        min-width: 26px;
+        height: 90px;
+        margin: 0 -14px;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .analysis-row {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+       #harmonica-display {
+        min-width: 500px; /* Further adjust for larger phones */
+      }
+    }
+
+    @media (max-width: 480px) {
+      .app-header h1 {
+        font-size: 20px;
+      }
+      .tagline {
+        font-size: 12px;
+      }
+      .controls-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 16px;
+      }
+      .switch-control {
+        display: flex;
+        justify-content: space-between;
+        padding: 8px;
+        background: rgba(0,0,0,0.2);
+        border-radius: 8px;
+      }
+      .analysis-row > div {
+        flex-basis: 100%; /* Each stat on its own line */
+      }
+      .analysis-row {
+        margin-top: 16px;
+      }
+      #harmonica-display {
+        min-width: 480px; /* Smallest reasonable width */
+        gap: 3px;
+      }
+      .harmonica-row {
+        gap: 3px;
+      }
+      .harmonica-cell {
+        min-height: 30px;
+        font-size: 12px;
+      }
+       .harmonica-cell.hole-number {
+        height: 34px;
+        font-size: 15px;
+      }
+       .key {
+        min-width: 35px;
+      }
+      .key.black {
+        min-width: 24px;
+        margin: 0 -13px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="app-header">
+    <h1>Harmonica Tuner & Synth</h1>
+    <p class="tagline">Real-time analysis with tuning meter and audio feedback.</p>
+  </header>
+
+  <main class="container">
+    <section class="panel">
+        <div class="controls-row">
+            <button id="btnMicToggle" class="btn">🎤 Start Listening</button>
+            <div class="switch-control">
+              <label for="soundToggle" style="flex-grow:1; cursor:pointer;">Enable Sound</label>
+              <label class="switch">
+                <input type="checkbox" id="soundToggle">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <select id="instrumentSelect" class="btn">
+              <option value="sine">Sine Wave</option>
+              <option value="piano">Piano</option>
+              <option value="guitar">Guitar</option>
+            </select>
+        </div>
+        <div class="analysis-row">
+            <div><strong>Note:</strong> <span id="detectedNote">—</span></div>
+            <div><strong>Action:</strong> <span id="detectedAction">—</span></div>
+            <div><strong>Tuning:</strong> <span id="tuner-cents">--</span> cents</div>
+        </div>
+        <div class="tuner">
+          <div class="tuner-meter">
+            <div id="tuner-needle" class="tuner-needle" style="transform: translateX(-50%);"></div>
+          </div>
+        </div>
+        <div id="harmonica-container">
+            <div id="harmonica-display"></div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <header class="panel-header"><h2>Chromatic Reference Piano</h2></header>
+        <div id="keyboard" class="keyboard"></div>
+    </section>
+
+    <section class="panel" id="monetization-panel">
+      <div class="controls-row" style="justify-content: center;">
+        <button id="btnRemoveAds" class="btn btn-purchase">✨ Remove Ads (₹249)</button>
+      </div>
+      <div id="ad-banner-placeholder">Mock Ad Banner (320x50)</div>
+    </section>
+
+  </main>
+
+  <div id="status-message"></div>
+
+  <script>
+    var Module = {
+      locateFile: function(path) {
+        if (path.endsWith('.wasm')) {
+          return 'pitch_detector.wasm'; // Assumes .wasm is in the same folder
+        }
+        return path;
+      }
+    };
+  </script>
+
+  <script>
+    (() => {
+      // --- AUDIO CONTEXT SETUP ---
+      let audioCtx;
+      async function initAudioContext() {
+          if (!audioCtx) {
+              audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          await audioCtx.resume();
+          await Tone.start();
+          console.log('Audio Context Ready.');
+      }
+
+      // --- CONFIG ---
+      const FFT_SIZE = 4096;
+      const MIN_ACCEPT_RMS = 0.008;
+      const MIN_HARMONIC_RATIO = 0.4;
+
+      // --- NOTE LAYOUT (Unchanged) ---
+      const harmonicaLayout = [
+        { hole: 1, blow: { midi: 60, name: "C4" }, draw: { midi: 62, name: "D4" }, draw_bends: [{ midi: 61, name: "Db4" }] },
+        { hole: 2, blow: { midi: 64, name: "E4" }, draw: { midi: 67, name: "G4" }, draw_bends: [{ midi: 66, name: "F#4" }, { midi: 65, name: "F4" }] },
+        { hole: 3, blow: { midi: 67, name: "G4" }, draw: { midi: 71, name: "B4" }, draw_bends: [{ midi: 70, name: "Bb4" }, { midi: 69, name: "A4" }, { midi: 68, name: "Ab4" }] },
+        { hole: 4, blow: { midi: 72, name: "C5" }, draw: { midi: 74, name: "D5" }, draw_bends: [{ midi: 73, name: "Db5" }] },
+        { hole: 5, blow: { midi: 76, name: "E5" }, draw: { midi: 77, name: "F5" }},
+        { hole: 6, blow: { midi: 79, name: "G5" }, draw: { midi: 81, name: "A5" }, draw_bends: [{ midi: 80, name: "Ab5" }] },
+        { hole: 7, blow: { midi: 84, name: "C6" }, draw: { midi: 83, name: "B5" }},
+        { hole: 8, blow: { midi: 88, name: "E6" }, draw: { midi: 86, name: "D6" }, blow_bends: [{ midi: 87, name: "Eb6" }] },
+        { hole: 9, blow: { midi: 91, name: "G6" }, draw: { midi: 90, name: "F6" }, blow_bends: [{ midi: 92, name: "F#6" }] },
+        { hole: 10, blow: { midi: 96, name: "C7" }, draw: { midi: 93, name: "A6" }, blow_bends: [{ midi: 95, name: "Bb6" }] }
+      ];
+      const ALL_NOTES = [];
+      harmonicaLayout.forEach(h => {
+          if (h.blow) ALL_NOTES.push({ ...h.blow, type: 'blow', hole: h.hole });
+          if (h.draw) ALL_NOTES.push({ ...h.draw, type: 'draw', hole: h.hole });
+          (h.draw_bends || []).forEach(b => ALL_NOTES.push({ ...b, type: 'draw-bend', hole: h.hole }));
+          (h.blow_bends || []).forEach(b => ALL_NOTES.push({ ...b, type: 'blow-bend', hole: h.hole }));
+      });
+      const midiToFreq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+      ALL_NOTES.forEach(n => n.freq = midiToFreq(n.midi));
+
+      // --- STATE & UI ---
+      let micStream, micAnalyser, micBuffer, micRunning = false, micTimer, lastDetectedNote = null;
+      let soundEnabled = false;
+      let adsRemoved = false;
+      const id = x => document.getElementById(x);
+      
+      const btnMicToggle = id('btnMicToggle'), soundToggle = id('soundToggle');
+      const instrumentSelect = id('instrumentSelect');
+      const detectedNoteEl = id('detectedNote'), detectedActionEl = id('detectedAction');
+      const tunerCentsEl = id('tuner-cents'), tunerNeedle = id('tuner-needle');
+      const harmonicaDisplayEl = id('harmonica-display'), keyboardEl = id('keyboard');
+      const statusMessageEl = id('status-message');
+      const monetizationPanel = id('monetization-panel'), btnRemoveAds = id('btnRemoveAds');
+
+      // --- UI Functions ---
+      function showStatus(message, type = 'error', duration = 3500) {
+        statusMessageEl.textContent = message;
+        statusMessageEl.classList.remove('success');
+        if (type === 'success') {
+            statusMessageEl.classList.add('success');
+        }
+        statusMessageEl.classList.add('show');
+        setTimeout(() => {
+            statusMessageEl.classList.remove('show');
+        }, duration);
+      }
+      
+      // --- Monetization Logic ---
+      function checkPurchaseStatus() {
+        if (localStorage.getItem('adsRemoved') === 'true') {
+          adsRemoved = true;
+          monetizationPanel.style.display = 'none';
+          console.log('Ads are permanently removed.');
+        } else {
+          adsRemoved = false;
+          monetizationPanel.style.display = 'block';
+          initializeAds();
+        }
+      }
+
+      function initializeAds() {
+        if (adsRemoved) return;
+        console.log('Showing mock ad banner.');
+        const adBanner = id('ad-banner-placeholder');
+        adBanner.textContent = 'Mock Ad Banner (320x50)';
+      }
+      
+      function purchaseRemoveAds() {
+        console.log('Purchase initiated...');
+        // --- SIMULATION ---
+        setTimeout(() => {
+          showStatus('Purchase successful! Ads removed.', 'success');
+          localStorage.setItem('adsRemoved', 'true');
+          checkPurchaseStatus();
+        }, 1000);
+        // --- END SIMULATION ---
+      }
+
+      // --- NEW: SOUND ENGINE (Tone.js) ---
+      let activeSynth;
+      
+      // FIX: Added onload/onerror to debug sample loading.
+      // YOU MUST CHANGE THESE PLACEHOLDER URLs to your own sample files.
+      const pianoSampler = new Tone.Sampler({
+        urls: { "C4": "piano_c4.mp3" }, // Provide this file
+        baseUrl: "https://your-server.com/samples/", // <-- CHANGE THIS
+        release: 1,
+        onload: () => { console.log('Piano samples loaded successfully.'); },
+        onerror: (e) => { console.error('Error loading piano samples.', e); }
+      }).toDestination();
+      
+      const guitarSampler = new Tone.Sampler({
+        urls: { "A3": "guitar_a3.mp3" }, // Provide this file
+        baseUrl: "https://your-server.com/samples/", // <-- CHANGE THIS
+        release: 1,
+        onload: () => { console.log('Guitar samples loaded successfully.'); },
+        onerror: (e) => { console.error('Error loading guitar samples.', e); }
+      }).toDestination();
+      
+      const sineSynth = new Tone.Oscillator({
+        type: "sine",
+        frequency: 440,
+        volume: -6
+      }).toDestination();
+      
+      activeSynth = sineSynth;
+      
+      function updateSynth() {
+        noteOff();
+        const selected = instrumentSelect.value;
+        switch(selected) {
+          case 'piano':
+            activeSynth = pianoSampler;
+            break;
+          case 'guitar':
+            activeSynth = guitarSampler;
+            break;
+          default:
+            activeSynth = sineSynth;
+            break;
+        }
+        console.log('Synth changed to:', selected);
+      }
+
+      function noteOn(freq, noteName) {
+        if (!soundEnabled || !audioCtx) return;
+        
+        try {
+          if (activeSynth instanceof Tone.Sampler) {
+            activeSynth.triggerAttack(noteName || freq);
+          } else {
+            activeSynth.frequency.rampTo(freq, 0.05);
+            if (activeSynth.state === 'stopped') {
+                activeSynth.start();
+            }
+          }
+        } catch(e) {
+          console.error("Tone.js error:", e);
+        }
+      }
+
+      function noteOff() {
+        if (!activeSynth) return;
+        try {
+            if (activeSynth instanceof Tone.Sampler) {
+                activeSynth.triggerRelease();
+            } else {
+                if (activeSynth.state === 'started') {
+                    // Stop with a short release to avoid clicks
+                    activeSynth.stop(Tone.now() + 0.05); 
+                }
+            }
+        } catch(e) {
+            console.error("Tone.js noteOff error:", e);
+        }
+      }
+
+      // --- PITCH & TIMBRE ANALYSIS ---
+      function isHarmonicaLike(analyser, f0) {
+        const spectrum = new Float32Array(analyser.frequencyBinCount);
+        analyser.getFloatFrequencyData(spectrum);
+        const freqBin = audioCtx.sampleRate / FFT_SIZE;
+        const f0Bin = Math.round(f0 / freqBin);
+        if (f0Bin >= spectrum.length) return false;
+        const f0Mag = Math.pow(10, spectrum[f0Bin] / 20);
+        let harmonicEnergy = 0;
+        for (let h = 2; h <= 5; h++) {
+            const hBin = Math.round(f0 * h / freqBin);
+            if (hBin < spectrum.length) harmonicEnergy += Math.pow(10, spectrum[hBin] / 20);
+        }
+        return (harmonicEnergy / (f0Mag + 1e-6)) > MIN_HARMONIC_RATIO;
+      }
+      
+      function findNoteForFrequency(freq) {
+        let closestNote = null;
+        let minDiff = Infinity;
+        ALL_NOTES.forEach(note => {
+            const diff = Math.abs(freq - note.freq);
+            if (diff < minDiff) {
+                minDiff = diff;
+                closestNote = note;
+            }
+        });
+        const tolerance = closestNote.freq * (Math.pow(2, 1/24) - 1); 
+        return minDiff < tolerance ? closestNote : null;
+      }
+
+      // --- VISUALIZATION (Unchanged) ---
+      function buildHarmonicaDisplay() {
+          const rows = { blow_bends: [], blows: [], holes: [], draws: [], draw_bends: [] };
+          for (let i = 1; i <= 10; i++) {
+              const holeData = harmonicaLayout.find(h => h.hole === i);
+              rows.holes.push(`<div class="harmonica-cell hole-number">${i}</div>`);
+              rows.blows.push(`<div class="harmonica-cell note blow" id="note-cell-${holeData.blow.midi}">${holeData.blow.name.slice(0,-1)}</div>`);
+              rows.draws.push(`<div class="harmonica-cell note draw" id="note-cell-${holeData.draw.midi}">${holeData.draw.name.slice(0,-1)}</div>`);
+              let bb_html = '&nbsp;';
+              if(holeData.blow_bends) bb_html = holeData.blow_bends.map(b => `<div class="harmonica-cell note blow-bend" id="note-cell-${b.midi}">${b.name.slice(0,-1)}</div>`).join('');
+              rows.blow_bends.push(`<div>${bb_html}</div>`);
+              let db_html = '&nbsp;';
+              if(holeData.draw_bends) db_html = holeData.draw_bends.map(b => `<div class="harmonica-cell note draw-bend" id="note-cell-${b.midi}">${b.name.slice(0,-1)}</div>`).join('');
+              rows.draw_bends.push(`<div class="bend-group">${db_html}</div>`);
+          }
+          harmonicaDisplayEl.innerHTML = `<div class="harmonica-row">${rows.blow_bends.join('')}</div><div class="harmonica-row">${rows.blows.join('')}</div><div class="harmonica-row">${rows.holes.join('')}</div><div class="harmonica-row">${rows.draws.join('')}</div><div class="harmonica-row">${rows.draw_bends.join('')}</div>`;
+      }
+
+      function updateVisuals(noteInfo, cents) {
+          document.querySelectorAll('.harmonica-cell.active, .key.active').forEach(el => el.classList.remove('active'));
+          if (!noteInfo) {
+              detectedNoteEl.textContent = '—';
+              detectedActionEl.textContent = '—';
+              updateTuner(0);
+              return;
+          }
+          if(!lastDetectedNote || noteInfo.midi !== lastDetectedNote.midi){
+            detectedNoteEl.textContent = noteInfo.name;
+            detectedActionEl.textContent = `${noteInfo.hole} ${noteInfo.type.replace('-', ' ')}`;
+            const noteCell = id(`note-cell-${noteInfo.midi}`);
+            if (noteCell) noteCell.classList.add('active');
+            const keyEl = keyboardEl.querySelector(`.key[data-midi="${noteInfo.midi}"]`);
+            if (keyEl) keyEl.classList.add('active');
+          }
+          updateTuner(cents);
+      }
+
+      function updateTuner(cents) {
+        tunerCentsEl.textContent = cents.toFixed(1);
+        const percentage = Math.max(-50, Math.min(50, cents));
+        tunerNeedle.style.transform = `translateX(calc(-50% + ${percentage}%))`;
+
+        if (Math.abs(cents) < 5) {
+          tunerNeedle.style.background = 'var(--success)';
+        } else {
+          tunerNeedle.style.background = 'white';
+        }
+      }
+
+      // --- CORE LOOP (Using WASM) ---
+      function detect() {
+        if (!micAnalyser || !Module._find_pitch) {
+          return;
+        }
+        
+        let rms = 0;
+        micAnalyser.getFloatTimeDomainData(micBuffer);
+        
+        for(let v of micBuffer) rms += v*v;
+        if (Math.sqrt(rms / micBuffer.length) < MIN_ACCEPT_RMS) return clearDetection();
+
+        // --- CALL WASM ---
+        let freq = 0;
+        let bufferPtr = 0;
+        try {
+            bufferPtr = Module._malloc(micBuffer.length * micBuffer.BYTES_PER_ELEMENT);
+            Module.HEAPF32.set(micBuffer, bufferPtr / 4);
+            freq = Module._find_pitch(bufferPtr, micBuffer.length, audioCtx.sampleRate);
+        } catch (e) {
+            console.error(e);
+        } finally {
+            if (bufferPtr) Module._free(bufferPtr);
+        }
+        // --- END WASM CALL ---
+
+        if (!freq || freq === 0) return clearDetection();
+        if (!isHarmonicaLike(micAnalyser, freq)) return clearDetection();
+
+        const detectedNote = findNoteForFrequency(freq);
+        if (!detectedNote) return clearDetection();
+
+        const cents = 1200 * Math.log2(freq / detectedNote.freq);
+        updateVisuals(detectedNote, cents);
+
+        if (!lastDetectedNote || lastDetectedNote.midi !== detectedNote.midi) {
+           noteOn(detectedNote.freq, detectedNote.name);
+        }
+        lastDetectedNote = detectedNote;
+      }
+
+      function clearDetection() {
+        if (!lastDetectedNote) return;
+        lastDetectedNote = null;
+        updateVisuals(null, 0);
+        noteOff();
+      }
+
+      // --- MIC & INIT ---
+      async function toggleMic() {
+          try {
+            if (!audioCtx) {
+              try {
+                await initAudioContext();
+                console.log("AudioContext initialized by mic toggle.");
+              } catch (e) {
+                console.error("Audio Context failed:", e);
+                showStatus("Could not start audio. Please refresh and try again.");
+                return;
+              }
+            }
+
+            if (micRunning) {
+                micRunning = false;
+                if(micTimer) clearInterval(micTimer);
+                if(micStream) micStream.getTracks().forEach(t => t.stop());
+                btnMicToggle.textContent = '🎤 Start Listening';
+                // FIX: Removed danger class when stopped
+                btnMicToggle.classList.remove('btn-danger');
+            } else {
+                micStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl: false}});
+                micAnalyser = audioCtx.createAnalyser();
+                micAnalyser.fftSize = FFT_SIZE;
+                micBuffer = new Float32Array(micAnalyser.fftSize);
+                audioCtx.createMediaStreamSource(micStream).connect(micAnalyser);
+                micRunning = true;
+                micTimer = setInterval(detect, 60);
+                btnMicToggle.textContent = '🛑 Stop Listening';
+                // FIX: Added danger class when active
+                btnMicToggle.classList.add('btn-danger');
+            }
+          } catch(e) {
+            console.error("Mic access failed: ", e);
+            showStatus("Mic access failed. Please grant microphone permission.");
+          }
+      }
+
+      function buildKeyboard() {
+          const names = ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+          for(let i=0; i<60; i++) {
+              const midi = 48 + i;
+              const name = names[midi%12];
+              const noteNameWithOctave = name + Math.floor(midi/12 - 1);
+              const key = document.createElement('div');
+              key.className = 'key' + (name.includes('b') ? ' black' : '');
+              key.textContent = noteNameWithOctave;
+              key.dataset.midi = midi;
+              key.dataset.freq = midiToFreq(midi);
+              key.dataset.name = noteNameWithOctave;
+              
+              const playNote = (e) => {
+                e.preventDefault();
+                if (!audioCtx) initAudioContext(); // Ensure audio is on
+                noteOn(parseFloat(e.target.dataset.freq), e.target.dataset.name);
+                e.target.classList.add('active');
+              };
+              
+              const stopNote = (e) => {
+                noteOff();
+                e.target.classList.remove('active');
+              };
+
+              // Add mouse/touch events
+              key.addEventListener('mousedown', playNote);
+              key.addEventListener('mouseup', stopNote);
+              key.addEventListener('mouseleave', stopNote);
+              key.addEventListener('touchstart', playNote, { passive: false });
+              key.addEventListener('touchend', stopNote);
+
+              // FIX: This was the critical bug. 
+              // Changed `key.appendChild(key)` to `keyboardEl.appendChild(key)`.
+              keyboardEl.appendChild(key);
+          }
+      }
+
+      // --- Initial App Setup ---
+      function initializeApp() {
+        console.log('WASM Module Loaded. Initializing App.');
+        buildHarmonicaDisplay();
+        buildKeyboard();
+        checkPurchaseStatus();
+        
+        // Event Listeners
+        btnMicToggle.addEventListener('click', toggleMic);
+        soundToggle.addEventListener('change', async (e) => {
+          if (e.target.checked && !audioCtx) {
+            await initAudioContext();
+          }
+          soundEnabled = e.target.checked;
+          if (!soundEnabled) noteOff();
+        });
+        instrumentSelect.addEventListener('change', updateSynth);
+        btnRemoveAds.addEventListener('click', purchaseRemoveAds);
+
+        console.log('Harmonica Tuner Initialized.');
+      }
+      
+      // Wait for the WASM module to be ready
+      Module.onRuntimeInitialized = initializeApp;
+
+    })();
+  </script>
+  
+  <script src="pitch_detector.js"></script>
+
+</body>
+</html>
